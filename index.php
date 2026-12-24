@@ -369,6 +369,38 @@ html[data-theme=light] .st-info{background:rgba(154,118,53,.12);color:#8A6A35}
 .theme-btn:hover{background:rgba(217,181,125,.14)}
 #tbTheme{width:34px;height:34px;padding:0}
 #loginTheme{position:fixed;top:14px;right:14px;z-index:20;background:var(--glass-strong)}
+
+/* ============================================================
+   富文本编辑器（经验库）
+   ============================================================ */
+.rt-wrap{border:1.5px solid var(--line2);border-radius:12px;overflow:hidden;background:rgba(255,253,247,.6)}
+html[data-theme=dark] .rt-wrap{background:rgba(248,243,231,.04)}
+.rt-toolbar{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:6px 8px;
+  border-bottom:1px solid var(--line);background:rgba(142,156,134,.08)}
+.rt-group{display:inline-flex;gap:2px}
+.rt-sep{width:1px;height:18px;background:var(--line2);margin:0 4px;flex:0 0 auto}
+.rt-btn{border:none;background:none;cursor:pointer;color:var(--text);font-size:13.5px;font-weight:700;
+  min-width:28px;height:26px;border-radius:7px;line-height:1;font-family:inherit;padding:0 6px}
+.rt-btn:hover{background:rgba(200,127,92,.18)}
+.rt-editor{min-height:150px;max-height:360px;overflow-y:auto;padding:12px 14px;outline:none;
+  font-size:14.5px;line-height:1.75;word-break:break-word}
+.rt-editor:empty::before{content:'输入经验内容…';color:var(--faint);pointer-events:none}
+.rt-hint{padding:5px 10px;font-size:11.5px;color:var(--faint);border-top:1px solid var(--line)}
+/* 富文本编辑区与渲染区共用排版 */
+.rt-editor h1,.rich-view h1{font-size:19px;margin:14px 0 8px}
+.rt-editor h2,.rich-view h2{font-size:16.5px;margin:12px 0 6px}
+.rt-editor h3,.rich-view h3{font-size:15px;margin:10px 0 5px}
+.rt-editor p,.rich-view p{margin:6px 0}
+.rt-editor ul,.rich-view ul,.rt-editor ol,.rich-view ol{margin:6px 0 6px 22px;padding:0}
+.rt-editor li,.rich-view li{margin:3px 0}
+.rt-editor blockquote,.rich-view blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid rgba(200,127,92,.55);
+  background:rgba(200,127,92,.07);border-radius:0 8px 8px 0;color:var(--muted)}
+.rt-editor a,.rich-view a{color:var(--gold);text-decoration:underline;word-break:break-all}
+.rt-editor code,.rich-view code{background:rgba(142,156,134,.16);padding:1px 5px;border-radius:5px;font-size:13px}
+.rt-editor pre,.rich-view pre{background:rgba(0,0,0,.06);padding:10px 12px;border-radius:10px;overflow-x:auto;margin:8px 0}
+html[data-theme=dark] .rt-editor pre,html[data-theme=dark] .rich-view pre{background:rgba(255,255,255,.07)}
+.rt-editor hr,.rich-view hr{border:none;border-top:1px solid var(--line2);margin:12px 0}
+.richTextBox {display:block}
 </style>
 </head>
 <body>
@@ -439,7 +471,7 @@ html[data-theme=light] .st-info{background:rgba(154,118,53,.12);color:#8A6A35}
 /* ============================================================
    工具函数
    ============================================================ */
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const $  = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 function esc(s){ return String(s == null ? '' : s)
@@ -774,11 +806,11 @@ RENDER.dashboard = async function(){
   const overdue = data.bills.filter(isOverdue);
   const dueTotal = r2(data.bills.reduce((s,b) => { const st = billStatus(b); return st === 'Paid' ? s : s + (totalOf(b) - paidOf(b.id)); }, 0));
 
-  const soon = data.leases.filter(l => l.status === 'Active' && l.endDate)
+  const soon = data.leases.filter(l => +l.status === 0 && l.endDate)
     .map(l => ({ l, days: daysBetween(todayStr(), l.endDate) }))
     .filter(x => x.days <= 60).sort((a,b) => a.days - b.days);
   const recentPays = data.payments.slice().sort((a,b) => String(b.paidAt).localeCompare(String(a.paidAt)) || b.id - a.id).slice(0, 8);
-  const activeLeases = data.leases.filter(l => l.status === 'Active').length;
+  const activeLeases = data.leases.filter(l => +l.status === 0).length;
 
   $('#pageRoot').innerHTML =
   '<div class="page-head"><div class="ico g-blue">📊</div>' +
@@ -901,7 +933,7 @@ RENDER.rooms = async function(){
   const list = data.rooms.filter(r => !filterProp || r.propertyId === filterProp);
   const rows = list.map(r => {
     const prop = propOf(r);
-    const active = data.leases.find(l => l.roomId === r.id && l.status === 'Active');
+    const active = data.leases.find(l => l.roomId === r.id && +l.status === 0);
     const leasesCount = data.leases.filter(l => l.roomId === r.id).length;
     return '<tr' + (r.isArchived ? ' style="opacity:.55"' : '') + '>' +
       '<td data-label="物业">' + esc(prop ? prop.name : '—') + '</td>' +
@@ -932,7 +964,7 @@ RENDER.rooms = async function(){
   $$('#pageRoot [data-edit]').forEach(b => b.addEventListener('click', () => roomForm(data.rooms.find(r => r.id === +b.dataset.edit))));
   $$('#pageRoot [data-arch]').forEach(b => b.addEventListener('click', async () => {
     const r = data.rooms.find(x => x.id === +b.dataset.arch);
-    if (!r.isArchived && data.leases.some(l => l.roomId === r.id && l.status === 'Active'))
+    if (!r.isArchived && data.leases.some(l => l.roomId === r.id && +l.status === 0))
       return toast('该房间有生效中的租约，不能归档。', 'err');
     r.isArchived = !r.isArchived;
     await DB.put('rooms', r); await refreshAfterSave(); toast(r.isArchived ? '已归档' : '已取消归档', 'ok'); RENDER.rooms();
@@ -979,7 +1011,7 @@ function roomForm(r){
 RENDER.tenants = async function(){
   await loadAll();
   const tiles = data.tenants.map(t => {
-    const active = data.leases.find(l => l.tenantId === t.id && l.status === 'Active');
+    const active = data.leases.find(l => l.tenantId === t.id && +l.status === 0);
     const leasesCount = data.leases.filter(l => l.tenantId === t.id).length;
     return '<div class="glass tile" data-id="' + t.id + '">' +
       '<div class="t-head"><div class="ico g-pink">👤</div>' +
@@ -1289,40 +1321,81 @@ function openLeaseDetail(id){
 function dItem(k, v){ return '<div class="d-item"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
 
 /* ============================================================
-   出账引擎（与后端语义一致）
+   出账引擎（锚定起租日：账期从起租日顺延，不管自然月1号）
    ============================================================ */
-/* 判断租约在指定自然月是否应出账；返回 {periodStart, periodEnd, dueDate, rentAmount} 或 null */
-function tryGetPeriod(lease, y, m){
-  const monthStart = y + '-' + pad2(m) + '-01';
-  const monthEnd = y + '-' + pad2(m) + '-' + pad2(daysInMonth(y, m));
-  const sd = lease.startDate, ed = lease.endDate;
-  if (lease.paymentCycle === 0){                       /* 月付 */
-    if (monthEnd < sd) return null;
-    if (ed && monthStart > ed) return null;
-    return { periodStart:monthStart, periodEnd:monthEnd, dueDate:dueDateOf(y, m, lease.paymentDay), rentAmount:escalatedMonthlyRent(lease, y, m) };
-  }
-  const delta = monthIdx(y, m) - monthIdx(+sd.slice(0,4), +sd.slice(5,7));   /* 季付 */
-  if (delta < 0 || delta % 3 !== 0) return null;
-  const eIdx = monthIdx(y, m) + 2, eY = Math.floor(eIdx / 12), eM = (eIdx % 12) + 1;
-  const periodEnd = eY + '-' + pad2(eM) + '-' + pad2(daysInMonth(eY, eM));
-  if (periodEnd < sd) return null;
-  if (ed && monthStart > ed) return null;
-  let q = 0;                                           /* 季付金额 = 跨入各月月租之和（含逐年递增） */
-  for (let k = 0; k < 3; k++){ let mm = m + k, yy = y; if (mm > 12){ mm -= 12; yy++; } q += escalatedMonthlyRent(lease, yy, mm); }
-  return { periodStart:monthStart, periodEnd:periodEnd, dueDate:dueDateOf(y, m, lease.paymentDay), rentAmount:r2(q) };
+/* 付租周期折算月数：0=月付 1=季付 */
+function cycleMonths(lease){ return (lease.paymentCycle === 0) ? 1 : 3; }
+
+/* 起租日在 n 个月后的同日（当月放不下时取月末，如 1-31 顺延得 2-28） */
+function addAnchorMonths(y, m, d, n){
+  const idx = monthIdx(y, m) + n;
+  const ny = Math.floor(idx / 12), nm = (idx % 12) + 1;
+  return { y: ny, m: nm, d: Math.min(d, daysInMonth(ny, nm)) };
+}
+/* 第 n 个「月锚点」的日期字符串（从起租日数 n 个月）；起租日非法返回 null */
+function anchorDateStr(lease, n){
+  const s = parseDate(lease.startDate);
+  if (!s) return null;
+  const t = addAnchorMonths(s.getFullYear(), s.getMonth() + 1, s.getDate(), n);
+  return t.y + '-' + pad2(t.m) + '-' + pad2(t.d);
+}
+/* 已有账单的 periodStart 落在第几期（按月差 ÷ 周期；早于起租月按第 0 期） */
+function anchorIndexFor(lease, dateStr){
+  const cm = cycleMonths(lease);
+  let diff = monthIdx(+String(dateStr).slice(0,4), +String(dateStr).slice(5,7))
+           - monthIdx(+lease.startDate.slice(0,4), +lease.startDate.slice(5,7));
+  if (diff < 0) diff = 0;
+  return Math.floor(diff / cm);
 }
 
-/* 为所有生效租约补齐从起租月到指定日的全部账单（幂等），返回新建数 */
+/* 第 k 期的账期计划；不在租期范围内返回 null */
+function tryGetPeriod(lease, k){
+  const cm = cycleMonths(lease);
+  const ps = anchorDateStr(lease, k * cm);
+  const pn = anchorDateStr(lease, (k + 1) * cm);
+  if (!ps || !pn) return null;
+  const sd = lease.startDate, ed = lease.endDate;
+  if (ps < sd) return null;                      /* 防御：锚点不会早于起租日 */
+  if (ed && ps > ed) return null;                /* 账期起点已过退租/到期日 */
+  const pnDate = parseDate(pn);
+  const periodEnd = toStr(new Date(pnDate.getFullYear(), pnDate.getMonth(), pnDate.getDate() - 1));
+  /* 到期日：付租日落在账期开始月（先付后住）；若早于账期开始日则顺延到下一月同日 */
+  const py = +ps.slice(0,4), pm = +ps.slice(5,7), pdDay = +ps.slice(8,10);
+  const payDay = +lease.paymentDay || pdDay;
+  let dueDate;
+  if (payDay >= pdDay) dueDate = dueDateOf(py, pm, payDay);
+  else {
+    const nx = addAnchorMonths(py, pm, 1, 1);
+    dueDate = dueDateOf(nx.y, nx.m, payDay);
+  }
+  /* 金额：月付 = 账期首月月租；季付 = 账期覆盖的各自然月月租之和（含递增） */
+  let rent;
+  if (cm === 1) rent = escalatedMonthlyRent(lease, py, pm);
+  else {
+    let q = 0, y = py, m = pm;
+    const ey = +periodEnd.slice(0,4), em = +periodEnd.slice(5,7);
+    while (monthIdx(y, m) <= monthIdx(ey, em)){
+      q += escalatedMonthlyRent(lease, y, m);
+      m++; if (m > 12){ m = 1; y++; }
+    }
+    rent = r2(q);
+  }
+  return { periodStart: ps, periodEnd: periodEnd, dueDate: dueDate, rentAmount: rent, cycleIndex: k };
+}
+
+/* 为所有生效租约补齐从起租日到指定日的全部账单（幂等），返回新建数。
+   同时把「未收款且非补录」的旧账单账期对齐到起租日锚点（历史已收款的账单保持原样）。 */
 async function ensureBillsThrough(throughStr){
   await loadAll();
-  const throughYm = throughStr.slice(0,7);
-  let created = 0;
-  for (const lease of data.leases.filter(l => l.status === 0)){
-    const existing = new Set(data.bills.filter(b => b.leaseId === lease.id).map(b => String(b.periodStart).slice(0,7)));
-    let y = +lease.startDate.slice(0,4), m = +lease.startDate.slice(5,7);
-    while (y + '-' + pad2(m) <= throughYm){
-      const plan = tryGetPeriod(lease, y, m);
-      if (plan && !existing.has(plan.periodStart.slice(0,7))){
+  let created = 0, realigned = 0;
+  for (const lease of data.leases.filter(l => +l.status === 0)){
+    const leaseBills = data.bills.filter(b => b.leaseId === lease.id);
+    for (let k = 0; k < 1200; k++){                 /* 防御：最多 100 年 */
+      const plan = tryGetPeriod(lease, k);
+      if (!plan) break;                             /* 超出租期 */
+      if (plan.periodStart > throughStr) break;     /* 补到指定日为止 */
+      const occupying = leaseBills.filter(b => anchorIndexFor(lease, b.periodStart) === k);
+      if (!occupying.length){
         await DB.put('bills', {
           leaseId:lease.id, roomId:lease.roomId, tenantId:lease.tenantId,
           periodStart:plan.periodStart, periodEnd:plan.periodEnd, dueDate:plan.dueDate,
@@ -1330,32 +1403,57 @@ async function ensureBillsThrough(throughStr){
           status:0, paidAt:null, note:null, isManual:false, createdAt:nowIso(),
         });
         created++;
+      } else {
+        /* 收敛到一张：同期的未收款非补录账单只留一张（优先保留账期标准/最早创建的），
+           多余的未收款且无杂费的删除；有收款或补录的账单冻结不动 */
+        const mutable = occupying.filter(b => !b.isManual && paidOf(b.id) <= 0.001)
+          .sort((a, b) => {
+            const aStd = (a.periodStart === plan.periodStart && a.periodEnd === plan.periodEnd) ? 0 : 1;
+            const bStd = (b.periodStart === plan.periodStart && b.periodEnd === plan.periodEnd) ? 0 : 1;
+            return aStd - bStd || a.id - b.id;
+          });
+        for (const b of mutable.slice(1)){          /* 多余的重复账单 */
+          if (itemsOf(b.id).length) continue;
+          await DB.del('bills', b.id);
+          realigned++;
+        }
+        const keep = mutable[0];
+        if (keep && (keep.periodStart !== plan.periodStart || keep.periodEnd !== plan.periodEnd || keep.dueDate !== plan.dueDate)){
+          const nb = await DB.get('bills', keep.id);
+          if (nb){
+            nb.periodStart = plan.periodStart; nb.periodEnd = plan.periodEnd;
+            nb.dueDate = plan.dueDate; nb.rentAmount = plan.rentAmount;
+            await DB.put('bills', nb);
+            await loadAll();
+            await recalcBill(keep.id);
+            realigned++;
+          }
+        }
       }
-      m++; if (m > 12){ m = 1; y++; }
     }
   }
-  if (created) await loadAll();
+  if (created || realigned) await loadAll();
   return created;
 }
 
-/* 补录过往账单（含单月）：与后端 CreateManualBillsRangeAsync 语义一致 */
+/* 补录账单（锚定账期）：对账期起点落在所选月份范围内的各期补建 */
 async function backfillBills(leaseId, startYM, endYM, amountPerBill, note){
   const lease = data.leases.find(l => l.id === leaseId);
   if (!lease) return { error:'租约不存在。' };
   if (amountPerBill != null && amountPerBill <= 0) return { error:'补录金额必须大于 0。' };
   if (startYM > endYM) return { error:'开始月份不能晚于结束月份。' };
-  const existing = new Set(data.bills.filter(b => b.leaseId === leaseId &&
-    String(b.periodStart).slice(0,7) >= startYM && String(b.periodStart).slice(0,7) <= endYM).map(b => String(b.periodStart).slice(0,7)));
-  let created = 0, skipped = 0, outOfRange = 0;
-  let [y, m] = startYM.split('-').map(Number);
-  const [ey, em] = endYM.split('-').map(Number);
   const todayYm = todayStr().slice(0,7);
-  while (y * 12 + m <= ey * 12 + em){
-    const ym = y + '-' + pad2(m);
-    const plan = tryGetPeriod(lease, y, m);
-    if (!plan){ outOfRange++; }
-    else if (existing.has(ym)){ skipped++; }
-    else if (ym > todayYm){ outOfRange++; }         /* 不允许补录未来月份 */
+  const leaseBills = data.bills.filter(b => b.leaseId === leaseId);
+  let created = 0, skipped = 0, outOfRange = 0;
+  for (let k = 0; k < 1200; k++){
+    const plan = tryGetPeriod(lease, k);
+    if (!plan) break;                                 /* 超出租期 */
+    const ym = plan.periodStart.slice(0,7);
+    if (ym < startYM) continue;                       /* 还没进补录区间 */
+    if (ym > endYM) break;                            /* 已超过补录区间 */
+    const occupied = leaseBills.some(b => anchorIndexFor(lease, b.periodStart) === k);
+    if (occupied){ skipped++; }
+    else if (ym > todayYm){ outOfRange++; }           /* 不允许补录未来账期 */
     else {
       const rent = amountPerBill != null ? r2(amountPerBill) : plan.rentAmount;
       await DB.put('bills', {
@@ -1366,7 +1464,6 @@ async function backfillBills(leaseId, startYM, endYM, amountPerBill, note){
       });
       created++;
     }
-    m++; if (m > 12){ m = 1; y++; }
   }
   if (created) await loadAll();
   return { created, skipped, outOfRange };
@@ -1389,44 +1486,41 @@ function leaseBillKeyChanged(o, n){
     || +o.paymentCycle !== +n.paymentCycle;
 }
 
-/* 收集一张账单覆盖的全部月份（季账单跨 3 月），写入 set */
-function coverMonths(set, periodStart, periodEnd){
-  let y = +periodStart.slice(0,4), m = +periodStart.slice(5,7);
-  const ey = +periodEnd.slice(0,4), em = +periodEnd.slice(5,7);
-  while (y * 12 + m <= ey * 12 + em){
-    set.add(y + '-' + pad2(m));
-    m++; if (m > 12){ m = 1; y++; }
-  }
-}
-
+/* 租约修改后的账单重算预览（锚定账期版）：
+   - 已有收款（含部分）/ 补录账单 → 冻结
+   - 同一期号多张账单 → 最早一张为主，重算；其余视杂费情况删除或阻塞
+   - 缺失期号 → 补建清单 */
 function buildLeaseRecalcPreview(lease, throughYM){
   const bills = data.bills.filter(b => b.leaseId === lease.id);
   const recalc = [], del = [], frozen = [], blocked = [], create = [];
+  const primaryOfK = new Map();
   for (const b of bills){
+    const k = anchorIndexFor(lease, b.periodStart);
+    if (!primaryOfK.has(k) || b.id < primaryOfK.get(k).id) primaryOfK.set(k, b);
+  }
+  const covered = new Set();
+  for (const b of bills){
+    const k = anchorIndexFor(lease, b.periodStart);
     const hasPay = paidOf(b.id) > 0.001;
     const hasItems = itemsOf(b.id).length > 0;
-    const plan = tryGetPeriod(lease, +b.periodStart.slice(0,4), +b.periodStart.slice(5,7));
-    if (hasPay || b.isManual) frozen.push({ bill:b });
-    else if (plan) recalc.push({ bill:b, plan });
+    if (hasPay || b.isManual){
+      frozen.push({ bill:b });
+      covered.add(k);
+      continue;
+    }
+    const plan = tryGetPeriod(lease, k);
+    const isPrimary = primaryOfK.get(k) === b;
+    if (plan && isPrimary) recalc.push({ bill:b, plan });
     else if (hasItems) blocked.push({ bill:b });
     else del.push({ bill:b });
+    if (plan) covered.add(k);
   }
-  /* 重算后/冻结账单覆盖的月份不再重复补建 */
-  const covered = new Set();
-  frozen.forEach(x => coverMonths(covered, x.bill.periodStart, x.bill.periodEnd));
-  recalc.forEach(x => coverMonths(covered, x.plan.periodStart, x.plan.periodEnd));
-  let y = +lease.startDate.slice(0,4), m = +lease.startDate.slice(5,7);
-  const [ty, tm] = throughYM.split('-').map(Number);
-  while (y * 12 + m <= ty * 12 + tm){
-    const plan = tryGetPeriod(lease, y, m);
-    if (plan){
-      const pm = new Set();
-      coverMonths(pm, plan.periodStart, plan.periodEnd);
-      let hit = false;
-      for (const k of pm) if (covered.has(k)){ hit = true; break; }
-      if (!hit) create.push(plan);
-    }
-    m++; if (m > 12){ m = 1; y++; }
+  const throughEnd = throughYM + '-31';
+  for (let k = 0; k < 1200; k++){
+    const plan = tryGetPeriod(lease, k);
+    if (!plan) break;                              /* 超出租期 */
+    if (plan.periodStart > throughEnd) break;      /* 只补到指定月 */
+    if (!covered.has(k)) create.push(plan);
   }
   return { recalc, del, frozen, blocked, create,
     hasChanges: recalc.length + del.length + create.length > 0 };
@@ -1846,7 +1940,7 @@ async function showBillImage(billId){
   const qrSrc = settingVal(SET.QR, null);
   const room = roomOf(b.roomId), prop = room ? propOf(room) : null;
 
-  const W = 750, H = 1180;
+  const W = 750;
   const mask = openModal(
     '<div class="modal-head"><div class="ico sm g-amber">🖼️</div><h3>账单图预览</h3>' +
       '<button class="modal-x" data-act="x">✕</button></div>' +
@@ -1857,23 +1951,26 @@ async function showBillImage(billId){
 
   const canvas = $('#billCanvas', mask);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  canvas.style.width = Math.min(560, W) + 'px';
-  const ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
+  const FONT = '-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
 
-  /* 底色 */
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#f6f8fd'; ctx.fillRect(0, 0, W, 8);
-
+  /* 两遍绘制：先量内容高度（offscreen 不设尺寸），再按实际高度出图 */
+  const measure = {};
   const qrImg = await new Promise(res => { if (!qrSrc){ res(null); return; } const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = qrSrc; });
+  const draw = (ctx, H) => {
+
+  /* 底色（仅实际出图时画；量高时 canvas 未设尺寸，跳过） */
+  if (H != null){
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#f6f8fd'; ctx.fillRect(0, 0, W, 8);
+  }
+  void qrImg;
 
   let y = 66;
   ctx.textAlign = 'center'; ctx.fillStyle = '#0f172a';
-  ctx.font = '700 30px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.font = '700 30px ' + FONT;
   ctx.fillText(landlord, W/2, y);
   y += 34;
-  ctx.font = '600 22px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.font = '600 22px ' + FONT;
   ctx.fillStyle = '#475569';
   ctx.fillText('租 金 账 单', W/2, y);
   y += 14;
@@ -1919,16 +2016,45 @@ async function showBillImage(billId){
   ctx.textAlign = 'left'; ctx.font = '400 15px -apple-system,"PingFang SC",sans-serif'; ctx.fillStyle = '#64748b';
   wrapText(ctx, notice, W - 104).forEach(line => { ctx.fillText(line, 52, y); y += 24; });
 
+  /* 收款码区：页面居中，无码时也给占位，视觉重心不偏 */
+  const qs = qrImg ? 230 : 200;
+  const qx = (W - qs) / 2;
+  const qy = y + 36;
+  ctx.textAlign = 'center'; ctx.font = '600 16px ' + FONT; ctx.fillStyle = '#64748b';
+  ctx.fillText(qrImg ? '扫码支付' : '扫码支付（未设置收款码）', W/2, qy);
+  const qy2 = qy + 16;
   if (qrImg){
-    const qs = 190, qx = W - 52 - qs, qy = H - 52 - qs;
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e2e8f0';
-    ctx.fillRect(qx - 8, qy - 8, qs + 16, qs + 16); ctx.strokeRect(qx - 8, qy - 8, qs + 16, qs + 16);
-    ctx.drawImage(qrImg, qx, qy, qs, qs);
-    ctx.textAlign = 'center'; ctx.font = '600 14px -apple-system,"PingFang SC",sans-serif'; ctx.fillStyle = '#64748b';
-    ctx.fillText('扫码支付', qx + qs/2, qy - 18);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    ctx.fillRect(qx - 10, qy2 - 10, qs + 20, qs + 20); ctx.strokeRect(qx - 10, qy2 - 10, qs + 20, qs + 20);
+    ctx.drawImage(qrImg, qx, qy2, qs, qs);
+  } else {
+    ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0';
+    ctx.fillRect(qx - 10, qy2 - 10, qs + 20, qs + 20); ctx.strokeRect(qx - 10, qy2 - 10, qs + 20, qs + 20);
+    ctx.font = '400 14px ' + FONT; ctx.fillStyle = '#b6c0d0';
+    ctx.fillText('到「设置 → 收款码」上传后这里显示二维码', W/2, qy2 + qs/2);
   }
-  ctx.textAlign = 'left'; ctx.font = '400 13px -apple-system,sans-serif'; ctx.fillStyle = '#b6c0d0';
-  ctx.fillText('由「物业管理台账」生成 · ' + nowIso(), 52, H - 34);
+
+  /* 实际内容高度：二维码底部 + 页脚安全边距 */
+  const contentH = qy2 + qs + 20 + 46;
+
+  if (H != null){
+    ctx.textAlign = 'center'; ctx.font = '400 13px ' + FONT; ctx.fillStyle = '#b6c0d0';
+    ctx.fillText('由「物业管理台账」生成 · ' + nowIso(), W/2, H - 30);
+  } else {
+    measure.contentH = contentH;
+  }
+  };
+
+  /* 第一遍：离屏量高（不落画布），第二遍：按实际高度出图 */
+  const off = document.createElement('canvas');
+  draw(off.getContext('2d'), null);
+  const H = Math.max(1000, Math.ceil(measure.contentH || 1180));
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  canvas.style.width = Math.min(560, W) + 'px';
+  canvas.style.height = 'auto';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  draw(ctx, H);   /* 底色在 draw 内部按 H 画 */
 
   $('#dlPng', mask).addEventListener('click', () => {
     const a = document.createElement('a');
@@ -1954,7 +2080,7 @@ RENDER.knowledge = async function(){
         '<div style="min-width:0"><b style="word-break:break-all">' + esc(k.title) + '</b>' +
         '<small>' + (k.updatedAt || '').slice(0,10) + ' · <span class="badge st-info">' + (KNOW_NAMES[k.category] || '其他') + '</span></small></div></div>' +
       (lease ? '<div class="t-dim">📎 关联租约：' + esc(leaseLabel(lease)) + '</div>' : '') +
-      (k.content ? '<div class="t-dim" style="white-space:pre-wrap;word-break:break-word">' + esc(String(k.content)).slice(0, 120) + (String(k.content).length > 120 ? '…' : '') + '</div>' : '') +
+      (k.content ? '<div class="t-dim rich-view" style="word-break:break-word">' + sanitizeRichHtml(String(k.content)).replace(/<[^>]+>/g, ' ').slice(0, 120) + (String(k.content).length > 120 ? '…' : '') + '</div>' : '') +
       '<div class="t-foot"><button class="btn sm ghost" data-view="' + k.id + '">查看</button>' +
         '<button class="btn sm ghost" data-edit="' + k.id + '">编辑</button>' +
         '<button class="btn sm danger" data-del="' + k.id + '">删除</button></div></div>';
@@ -1981,7 +2107,7 @@ RENDER.knowledge = async function(){
         '<button class="modal-x" data-act="x">✕</button></div>' +
       '<div class="t-dim" style="margin-bottom:10px">' + (k.updatedAt || '').slice(0,10) + ' · ' + (KNOW_NAMES[k.category] || '其他') +
         (lease ? ' · 📎 ' + esc(leaseLabel(lease)) : '') + '</div>' +
-      '<div style="white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.8">' + esc(k.content || '（无内容）') + '</div>' +
+      '<div class="rich-view" style="font-size:14.5px;line-height:1.8">' + (k.content ? sanitizeRichHtml(k.content) : '（无内容）') + '</div>' +
       '<div class="modal-foot"><button class="btn ghost" data-act="x">关闭</button></div>', { size:'lg' });
     mask.addEventListener('click', e => { if (e.target.closest('[data-act="x"]')) closeModal(mask); });
   }));
@@ -1992,6 +2118,123 @@ RENDER.knowledge = async function(){
     await DB.del('knowledge', k.id); await refreshAfterSave(); toast('已删除', 'ok'); RENDER.knowledge();
   }));
 };
+/* ============================================================
+   轻量富文本编辑器（零依赖，contenteditable）
+   存 HTML；卡片摘要转纯文本；查看详情按富文本渲染
+   ============================================================ */
+function richTextEditorToolbarHtml(){
+  const btn = (cmd, label, title) =>
+    '<button type="button" class="rt-btn" data-cmd="' + cmd + '" title="' + title + '" tabindex="-1">' + label + '</button>';
+  const blk = (label, tag, title) =>
+    '<button type="button" class="rt-btn" data-block="' + tag + '" title="' + title + '" tabindex="-1">' + label + '</button>';
+  return '<div class="rt-toolbar">' +
+    '<span class="rt-group">' + blk('H1','h1','标题 1') + blk('H2','h2','标题 2') + blk('¶','p','正文') + '</span>' +
+    '<span class="rt-sep"></span>' +
+    '<span class="rt-group">' + btn('bold','B','加粗') + btn('italic','I','斜体') + btn('underline','U','下划线') + btn('strikeThrough','S','删除线') + '</span>' +
+    '<span class="rt-sep"></span>' +
+    '<span class="rt-group">' + btn('insertUnorderedList','•≡','无序列表') + btn('insertOrderedList','1≡','有序列表') + '</span>' +
+    '<span class="rt-sep"></span>' +
+    '<span class="rt-group">' + btn('formatBlock','❝','引用') + btn('removeFormat','✕','清除格式') + '</span>' +
+    '<span class="rt-sep"></span>' +
+    '<button type="button" class="rt-btn" data-link="1" title="插入链接" tabindex="-1">🔗</button>' +
+  '</div>';
+}
+/* 富文本容器：编辑器 + 隐藏 textarea 同步（onSave 统一从 textarea 读） */
+function richTextEditorHtml(id, contentHtml){
+  return '<div class="rt-wrap">' +
+    richTextEditorToolbarHtml() +
+    '<div class="rt-editor" contenteditable="true" id="' + id + '_ed" data-rt-for="' + id + '" spellcheck="false"></div>' +
+    '<textarea class="textarea hidden" id="' + id + '"></textarea>' +
+    '<div class="rt-hint">支持加粗 / 标题 / 列表 / 引用 / 链接，快捷键 Ctrl+B / Ctrl+I / Ctrl+U</div>' +
+  '</div>';
+}
+function bindRichText(mask, id, contentHtml){
+  const ed = $('#' + id + '_ed', mask), ta = $('#' + id, mask);
+  if (!ed || !ta) return;
+  ed.innerHTML = contentHtml || '';
+  ta.value = ed.innerHTML;
+  const sync = () => { ta.value = ed.innerHTML; };
+  ed.addEventListener('input', sync);
+  ed.addEventListener('blur', sync);
+  /* 工具栏命令（mousedown 抢占焦点，避免编辑区失焦丢失选区） */
+  $('.rt-toolbar', mask) && mask.__rtToolbarBound !== true && (mask.__rtToolbarBound = true, ($$('.rt-toolbar .rt-btn', mask).forEach(b => {
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', () => {
+      ed.focus();
+      if (b.dataset.link){
+        const sel = window.getSelection();
+        const text = sel && !sel.isCollapsed ? sel.toString() : '';
+        const url = prompt('链接地址（含 https://）', 'https://');
+        if (!url) return;
+        const safe = esc(url);
+        if (text) document.execCommand('insertHTML', false, '<a href="' + safe + '" target="_blank" rel="noopener">' + esc(text) + '</a>');
+        else document.execCommand('insertHTML', false, '<a href="' + safe + '" target="_blank" rel="noopener">' + safe + '</a>');
+      } else if (b.dataset.block){
+        document.execCommand('formatBlock', false, b.dataset.block);
+      } else if (b.dataset.cmd){
+        document.execCommand(b.dataset.cmd, false, null);
+      }
+      sync();
+    });
+  })));
+  /* 进编辑器时确保在段落里输入 */
+  ed.addEventListener('keyup', () => {
+    if (!ed.innerHTML || ed.innerHTML === '<br>') ed.innerHTML = '<p><br></p>';
+  });
+  /* 粘贴：去掉脚本/事件属性，只保留基本标签与内联样式 */
+  ed.addEventListener('paste', e => {
+    e.preventDefault();
+    const html = (e.clipboardData || window.clipboardData).getData('text/html');
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    if (html){
+      const clean = sanitizeRichHtml(html);
+      document.execCommand('insertHTML', false, clean);
+    } else {
+      document.execCommand('insertText', false, text);
+    }
+    sync();
+  });
+  sync();
+}
+/* 富文本清洗：白名单标签 + 基础属性，丢掉事件/脚本/样式表与未知协议 */
+function sanitizeRichHtml(html){
+  const ALLOWED = { P:1, BR:1, B:1, STRONG:1, I:1, EM:1, U:1, S:1, STRIKE:1, OL:1, UL:1, LI:1, BLOCKQUOTE:1, H1:1, H2:1, H3:1, A:1, CODE:1, PRE:1, SPAN:1, DIV:1, HR:1 };
+  const frag = document.createElement('div');
+  frag.innerHTML = String(html || '');
+  (function walk(node){
+    [...node.childNodes].forEach(ch => {
+      if (ch.nodeType === 1){
+        walk(ch);
+        if (!ALLOWED[ch.tagName]){
+          /* 不认识的标签：剥壳保留内容；script/style 整棵丢弃 */
+          if (ch.tagName === 'SCRIPT' || ch.tagName === 'STYLE'){ ch.remove(); return; }
+          const parent = ch.parentNode;
+          while (ch.firstChild) parent.insertBefore(ch.firstChild, ch);
+          ch.remove();
+          return;
+        }
+        [...ch.attributes].forEach(a => {
+          const n = a.name.toLowerCase(), v = String(a.value || '');
+          const keep =
+            (ch.tagName === 'A' && n === 'href' && /^\s*(https?:|mailto:)/i.test(v)) ||
+            (ch.tagName === 'A' && (n === 'target' || n === 'rel'));
+          if (!keep) ch.removeAttribute(a.name);
+        });
+        if (ch.tagName === 'A'){ ch.setAttribute('target','_blank'); ch.setAttribute('rel','noopener'); }
+      } else if (ch.nodeType === 8){
+        ch.remove();
+      }
+    });
+  })(frag);
+  return frag.innerHTML;
+}
+/* 富文本 → 纯文本摘要（列表卡片预览用） */
+function richTextToText(html){
+  const d = document.createElement('div');
+  d.innerHTML = sanitizeRichHtml(html);
+  return (d.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
 function knowForm(k){
   const isNew = !k;
   k = k || { title:'', content:'', category:0, leaseId:null };
@@ -2005,19 +2248,25 @@ function knowForm(k){
         '<option value="2"' + (k.category === 2 ? ' selected' : '') + '>其他</option></select></div>' +
       '<div class="field"><label>关联租约（可选）</label><select class="select" id="f_lease"><option value="0">不关联</option>' +
         data.leases.map(l => '<option value="' + l.id + '"' + (k.leaseId === l.id ? ' selected' : '') + '>' + esc(leaseLabel(l)) + '</option>').join('') + '</select></div>' +
-      '<div class="field full"><label>内容</label><textarea class="textarea" id="f_content" style="min-height:140px">' + esc(k.content || '') + '</textarea></div>' +
+      '<div class="field full"><label>内容</label>' + richTextEditorHtml('f_content', k.content || '') + '</div>' +
     '</div>',
     onSave: async mask => {
       const title = fv(mask, '#f_title');
       if (!title) return '请填写标题。';
       if (title.length > 100) return '标题不能超过 100 字。';
       const leaseId = +fv(mask, '#f_lease');
-      const rec = { title, content:fv(mask, '#f_content') || null, category:+fv(mask,'#f_cat'), leaseId: leaseId || null };
+      const rawHtml = fv(mask, '#f_content');
+      const clean = sanitizeRichHtml(rawHtml);
+      if (!richTextToText(clean) && !clean.match(/<img/i)) return '请填写内容。';
+      const rec = { title, content: clean || null, category:+fv(mask,'#f_cat'), leaseId: leaseId || null };
       if (isNew) await DB.put('knowledge', Object.assign({ createdAt: nowIso(), updatedAt: nowIso() }, rec));
       else await DB.put('knowledge', Object.assign({}, k, rec, { updatedAt: nowIso() }));
       await refreshAfterSave(); toast('已保存', 'ok'); RENDER.knowledge(); return null;
     },
   });
+  /* formModal 渲染完再绑定编辑器（编辑内容 + 同步） */
+  const lastMask = [...document.querySelectorAll('.modal-mask')].pop();
+  if (lastMask) bindRichText(lastMask, 'f_content', k.content || '');
 }
 
 /* ============================================================
@@ -2241,7 +2490,7 @@ RENDER.settings = async function(){
       '<button class="btn" id="saveBase">保存基础信息</button>' +
     '</div>' +
     '<div class="section glass card">' +
-      '<div class="sec-head"><h3>📱 收款码</h3><span class="hint">显示在账单图片右下角，租客扫码付款</span></div>' +
+      '<div class="sec-head"><h3>📱 收款码</h3><span class="hint">显示在账单图片中间，租客扫码付款</span></div>' +
       '<div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">' +
         (qr ? '<img src="' + qr + '" alt="收款码" style="width:170px;height:170px;object-fit:contain;border:1px solid var(--line);border-radius:14px;background:#fff">' :
               '<div style="width:170px;height:170px;border:1.5px dashed var(--line2);border-radius:14px;display:grid;place-items:center;color:var(--faint)">未上传</div>') +
