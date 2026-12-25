@@ -471,7 +471,7 @@ html[data-theme=dark] .rt-editor pre,html[data-theme=dark] .rich-view pre{backgr
 /* ============================================================
    工具函数
    ============================================================ */
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const $  = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 function esc(s){ return String(s == null ? '' : s)
@@ -2166,7 +2166,9 @@ function bindRichText(mask, id, contentHtml){
         const text = sel && !sel.isCollapsed ? sel.toString() : '';
         const url = prompt('链接地址（含 https://）', 'https://');
         if (!url) return;
-        const safe = esc(url);
+        /* 只允许 http(s) / mailto 协议，javascript: 等一律拒绝 */
+        if (!/^\s*(https?:|mailto:)/i.test(url)) return toast('链接仅支持 http(s) 或 mailto 协议。', 'err');
+        
         if (text) document.execCommand('insertHTML', false, '<a href="' + safe + '" target="_blank" rel="noopener">' + esc(text) + '</a>');
         else document.execCommand('insertHTML', false, '<a href="' + safe + '" target="_blank" rel="noopener">' + safe + '</a>');
       } else if (b.dataset.block){
@@ -2199,8 +2201,7 @@ function bindRichText(mask, id, contentHtml){
 /* 富文本清洗：白名单标签 + 基础属性，丢掉事件/脚本/样式表与未知协议 */
 function sanitizeRichHtml(html){
   const ALLOWED = { P:1, BR:1, B:1, STRONG:1, I:1, EM:1, U:1, S:1, STRIKE:1, OL:1, UL:1, LI:1, BLOCKQUOTE:1, H1:1, H2:1, H3:1, A:1, CODE:1, PRE:1, SPAN:1, DIV:1, HR:1 };
-  const frag = document.createElement('div');
-  frag.innerHTML = String(html || '');
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
   (function walk(node){
     [...node.childNodes].forEach(ch => {
       if (ch.nodeType === 1){
@@ -2225,14 +2226,14 @@ function sanitizeRichHtml(html){
         ch.remove();
       }
     });
-  })(frag);
-  return frag.innerHTML;
+  })(doc.body);
+  return doc.body.innerHTML;
 }
-/* 富文本 → 纯文本摘要（列表卡片预览用） */
+/* 富文本 → 纯文本摘要（列表卡片预览用）。输入已过 sanitizeRichHtml，
+   且同样用 DOMParser 独立文档解析，双重不触发脚本 */
 function richTextToText(html){
-  const d = document.createElement('div');
-  d.innerHTML = sanitizeRichHtml(html);
-  return (d.textContent || '').replace(/\s+/g, ' ').trim();
+  const d = new DOMParser().parseFromString(sanitizeRichHtml(html), 'text/html');
+  return (d.body.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
 function knowForm(k){

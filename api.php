@@ -193,8 +193,49 @@ function store_meta($in){
   return $META[$store];
 }
 
+/* ---------- 经验库富文本清洗（服务端深度防御，与前端 DOMParser 清洗构成双保险） ---------- */
+$RICH_ALLOWED_TAGS = ['P','BR','B','STRONG','I','EM','U','S','STRIKE','OL','UL','LI','BLOCKQUOTE','H1','H2','H3','A','CODE','PRE','SPAN','DIV','HR'];
+function sanitize_rich_html_server($html){
+  global $RICH_ALLOWED_TAGS;
+  $s = (string)$html;
+  if ($s === '') return $s;
+  /* 1) 注释与 script / style 整块删除（连内容一起） */
+  $s = preg_replace('/<!--.*?-->/su', '', $s);
+  $s = preg_replace('/<script\b[^>]*>.*?<\/script\s*>/isu', '', $s);
+  $s = preg_replace('/<script\b[^>]*>/iu', '', $s);
+  $s = preg_replace('/<style\b[^>]*>.*?<\/style\s*>/isu', '', $s);
+  $s = preg_replace('/<style\b[^>]*>/iu', '', $s);
+  /* 2) 任意标签上的事件属性（含无引号形式）全部移除 */
+  $s = preg_replace('/\s+on[a-z0-9_\-]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/iu', '', $s);
+  /* 3) 危险协议：href/xlink:href 与 src */
+  $s = preg_replace_callback('/(\s+(?:href|xlink:href)\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s>]+)/iu', function($m){
+    $raw = trim($m[2], " \t\n\r\0\x0B\"'");
+    if (preg_match('/^\s*(javascript\s*:|vbscript\s*:|data\s*:\s*(text|application)\s*\/)/iu', $raw)) return '';
+    return $m[0];
+  }, $s);
+  $s = preg_replace_callback('/(\s+src\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s>]+)/iu', function($m){
+    $raw = trim($m[2], " \t\n\r\0\x0B\"'");
+    if (preg_match('/^\s*(javascript\s*:|vbscript\s*:)/iu', $raw)) return '';
+    return $m[0];
+  }, $s);
+  /* 4) 白名单之外的标签剥壳（保留内容），迭代处理嵌套 */
+  $guard = 8;
+  while ($guard-- > 0){
+    $next = preg_replace_callback('/<\/?([a-zA-Z][a-zA-Z0-9:-]*)((?:\s|"[^"]*"|\'[^\']*')*)>/u', function($m) use ($RICH_ALLOWED_TAGS){
+      return in_array(strtoupper($m[1]), $RICH_ALLOWED_TAGS, true) ? $m[0] : '';
+    }, $s);
+    if ($next === $s) break;
+    $s = $next;
+  }
+  return $s;
+}
+
 /* ---------- 通用写：put（有 id → UPDATE；无 id → INSERT 返回新 id） ---------- */
 function put_values($meta, $rec, $forUpdate){
+  /* 经验库内容字段：入库前服务端清洗（与前端 DOMParser 清洗构成双保险） */
+  if (($meta['table'] ?? '') === 'knowledge' && isset($rec['content'])) {
+    $rec['content'] = sanitize_rich_html_server($rec['content']);
+  }
   $t = type_map($meta);
   $cols = $meta['cols'];
   /* users 更新永不触碰 passwordHash（改密走专用接口），防止前端整对象回写清空哈希 */
